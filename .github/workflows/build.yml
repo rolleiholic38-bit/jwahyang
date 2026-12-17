@@ -11,11 +11,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Unzip source
+        run: |
+          Z="$(ls -t jwahyang-android*.zip | head -1)"
+          echo "using $Z"
+          mkdir -p src_build
+          unzip -q "$Z" -d src_build
+          ls -la src_build
       - name: Build debug APK
+        working-directory: src_build
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: jwahyang-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: src_build/app/build/outputs/apk/debug/app-debug.apk
