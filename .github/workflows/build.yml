@@ -1,3 +1,4 @@
+yaml
 name: Build APK
 on:
   push:
@@ -13,7 +14,7 @@ jobs:
           java-version: '17'
       - name: Unzip source
         run: |
-          Z="$(ls -t jwahyang-android*.zip | head -1)"
+          if [ -f jwahyang-android.zip ]; then Z=jwahyang-android.zip; else Z="$(ls -t jwahyang-android*.zip | head -1)"; fi
           echo "using $Z"
           mkdir -p src_build
           unzip -q "$Z" -d src_build
@@ -22,8 +23,27 @@ jobs:
         working-directory: src_build
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for i in 1 2 3; do
+            if ./gradlew :app:assembleDebug --no-daemon; then exit 0; fi
+            echo "retry $i"; sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: jwahyang-apk
           path: src_build/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build Kakao map test app
+        working-directory: src_build
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            if ./gradlew :maptest:assembleDebug --no-daemon; then exit 0; fi
+            echo "retry $i"; sleep 60
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maptest-apk
+          path: src_build/maptest/build/outputs/apk/debug/maptest-debug.apk
+          if-no-files-found: warn
