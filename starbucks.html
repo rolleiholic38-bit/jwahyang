@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <title>카페 좌향 찾기</title>
-<meta name="claude:search" content="전국 스타벅스와 투썸플레이스 3,981개 매장을 한곳에서 좌향으로 찾는 검색 페이지. 24방위 나침반에서 좌를 누르고 하괘·체괘·소공망·대공망(여러 개 선택 가능), 시도와 시군구를 고르면 해당 매장과 주소, 벽 방향별 좌향이 지역별로 나온다. 붉은 바탕에 큰 나경(패철) 모양. 풍수 좌향 조회, 매장 검색기.">
+<meta name="claude:search" content="전국 스타벅스와 투썸플레이스 3,981개 매장을 한곳에서 좌향으로 찾는 검색 페이지. 24방위 나침반에서 좌를 여러 개 누르고 하괘·체괘·소공망·대공망(여러 개 선택 가능), 시도와 시군구를 고르면 해당 매장과 주소, 벽 방향별 좌향이 지역별로 나온다. 붉은 바탕에 큰 나경(패철) 모양. 풍수 좌향 조회, 매장 검색기.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700&display=swap">
 <style>
@@ -30,18 +30,22 @@ header select,header input{width:100%;height:48px;border:0;border-radius:6px;pad
 #kinds,#cafes{display:flex;flex-wrap:wrap;gap:6px}
 #kinds button,#cafes button{min-height:44px;padding:0 14px;border:1.5px solid #ffffff99;border-radius:6px;background:none;color:#fff;font-weight:700}
 #kinds [aria-pressed=true],#cafes [aria-pressed=true]{background:var(--hit);border-color:var(--hit);color:#1d1413}
+#picked{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+#picked button{min-height:44px;padding:0 12px;border:0;border-radius:6px;background:var(--hit);color:#1d1413;font-weight:700}
+#picked [data-p=all]{background:none;border:1.5px solid #ffffff99;color:#fff}
 @media(max-width:680px){header .in{grid-template-columns:minmax(0,1fr)}#dial{max-width:390px}header p{margin-bottom:0}}
 </style>
 <header><div class="in">
 <svg id="dial" viewBox="-260 -260 520 520" aria-hidden="true"></svg>
 <div>
 <h1>카페 좌향 찾기</h1>
-<p>스타벅스와 투썸플레이스 3,981곳. 나침반에서 좌(坐)를 누르세요. 위쪽이 북쪽입니다.</p>
+<p>스타벅스와 투썸플레이스 3,981곳. 나침반에서 좌(坐)를 누르세요. 여러 개 누를 수 있고, 다시 누르면 빠집니다. 위쪽이 북쪽입니다.</p>
 <fieldset style="margin-top:16px"><legend>카페</legend><div id="cafes"></div></fieldset>
 <fieldset><legend>구분 (여러 개 고를 수 있음)</legend><div id="kinds"></div></fieldset>
 <div class="f">
-<div><label for="jwa">좌향</label><select id="jwa"></select></div>
+<div><label for="jwa">좌향 (여러 개 고를 수 있음)</label><select id="jwa"></select></div>
 <div><label for="gu">시군구</label><select id="gu"></select></div>
+<div id="picked" role="group" aria-label="고른 좌향, 누르면 빠짐"></div>
 <div style="grid-column:1/-1"><label for="q">매장 이름이나 동네 (예: 세곡동)</label><input id="q" type="search" autocomplete="off"></div>
 </div></div>
 </div></header>
@@ -4082,11 +4086,12 @@ const CAFE=['스타벅스','투썸']; // 매장 자료의 8번째 값: 0 스타�
 const PAGE=60,KEY='jwahyang-find-1',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ko=i=>KO[i]+'좌'+KO[(i+12)%24]+'향',hj=i=>HJ[i]+'坐'+HJ[(i+12)%24]+'向';
-// b: 카페 번호, -1 둘 다. j: 0~23 좌향, -1 전체, -2 좌향 없음. k: 고른 구분들(여러 개면 하나라도 맞으면 됨), 빈 배열은 전체
-const START={b:-1,j:11,k:['대공망'],sido:'전체',gu:'전체',q:''};
+// b: 카페 번호, -1 둘 다. j: 고른 좌향 번호들(0~23, 하나라도 맞으면 됨), 빈 배열은 전체, [-2]는 좌향 없음. k: 고른 구분들(여러 개면 하나라도 맞으면 됨), 빈 배열은 전체
+const START={b:-1,j:[11],k:['대공망'],sido:'전체',gu:'전체',q:''};
 let S={...START},D=[],shown=PAGE;
-const wallOK=w=>(S.j===-1||w[0]===S.j)&&(!S.k.length||S.k.includes(KIND[w[1]])||(w[2]!==''&&S.k.includes('귀갑공망')));
-const wallsOK=s=>S.j===-2?!s[6].length:S.j===-1&&!S.k.length?true:s[6].some(wallOK);
+const none=()=>S.j[0]===-2;
+const wallOK=w=>(!S.j.length||S.j.includes(w[0]))&&(!S.k.length||S.k.includes(KIND[w[1]])||(w[2]!==''&&S.k.includes('귀갑공망')));
+const wallsOK=s=>none()?!s[6].length:!S.j.length&&!S.k.length?true:s[6].some(wallOK);
 // ♥ 마음에 든 매장: 이 기기의 브라우저에만 저장. 값은 "스타벅스 가로수길" 같은 카페+지점명, 누른 순서대로
 const FKEY='jwahyang-fav-1',fname=s=>CAFE[s[7]]+' '+s[3];
 let F=[],favOnly=false;
@@ -4098,17 +4103,17 @@ function dial(){
   let h='<circle r="256" fill="#1d1413"/>';
   for(let d=0;d<360;d+=3)h+=`<path d="M${pt(254,d)}L${pt(d%15?248:242,d)}" stroke="#fff" stroke-width="1.2"/>`;
   for(let i=0;i<24;i++){
-    const a=i*15-15,sit=i===S.j,face=S.j>=0&&i===(S.j+12)%24,[x,y]=pt(212,a).split(' '),[x2,y2]=pt(163,a).split(' ');
+    const a=i*15-15,sit=S.j.includes(i),face=S.j.includes((i+12)%24),[x,y]=pt(212,a).split(' '),[x2,y2]=pt(163,a).split(' ');
     h+=`<g class="s" data-i="${i}"><title>${ko(i)}</title><path d="${sec(240,142,a)}" fill="${sit?'#ffd84a':face?'#f3b5ae':'#fff'}" stroke="#1d1413" stroke-width="1.5"/><text x="${x}" y="${y}" font-size="32" font-weight="700" font-family="'Noto Serif KR',serif" fill="${i%2?'#a51d1a':'#1d1413'}">${HJ[i]}</text><text x="${x2}" y="${y2}" font-size="19" font-weight="700" fill="#1d1413">${KO[i]}</text></g>`;
   }
   h+='<circle r="138" fill="#a51d1a"/>';
-  if(S.j>=0){const a=S.j*15-15;
+  if(!none())for(const j of S.j){const a=j*15-15;
     h+=`<path d="M${pt(136,a)}L${pt(74,a)}M${pt(74,a+180)}L${pt(118,a+180)}" stroke="#ffd84a" stroke-width="6"/><path d="M${pt(136,a+180)}L${pt(112,a+172)}L${pt(112,a+188)}Z" fill="#ffd84a"/>`}
-  h+='<circle r="74" fill="#1d1413"/>'+(S.j>=0?`<text y="-13" font-size="30" font-weight="900" fill="#fff">${ko(S.j)}</text><text y="22" font-size="22" font-family="'Noto Serif KR',serif" fill="#fff">${hj(S.j)}</text>`:`<text font-size="${S.j===-2?22:28}" font-weight="900" fill="#fff">${S.j===-2?'좌향 없음':'좌향 전체'}</text>`);
+  h+='<circle r="74" fill="#1d1413"/>'+(S.j.length===1&&!none()?`<text y="-13" font-size="30" font-weight="900" fill="#fff">${ko(S.j[0])}</text><text y="22" font-size="22" font-family="'Noto Serif KR',serif" fill="#fff">${hj(S.j[0])}</text>`:`<text font-size="${none()?22:28}" font-weight="900" fill="#fff">${none()?'좌향 없음':S.j.length?'좌향 '+S.j.length+'개':'좌향 전체'}</text>`);
   $('dial').innerHTML=h;
 }
 function card(s){
-  const any=S.j!==-1||S.k.length>0;
+  const any=S.j.length>0||S.k.length>0;
   const w=s[6].map(w=>`<span class="${any&&wallOK(w)?'hit':''}">${ko(w[0])} ${KIND[w[1]]}${w[2]?' ·귀갑공망('+esc(w[2])+')':''} ${w[3].toFixed(1)}° ${w[4]}%</span>`).join('');
   const f=F.includes(fname(s));
   return `<li><button type="button" class="fv" data-f="${esc(fname(s))}" aria-pressed="${f}" aria-label="${esc(fname(s))} 마음에 듦">${f?'♥':'♡'}</button><span class="c c${s[7]}">${CAFE[s[7]]}</span><strong>${esc(s[3])}</strong><a href="https://map.naver.com/p/search/${encodeURIComponent(s[4].split(',')[0].replace(/\(.*$/,'').trim())}" target="_blank" rel="noopener">지도에서 보기</a><p>${esc(s[4])}</p><div class="w">${w}</div><p>${esc(s[5])}</p></li>`;
@@ -4117,7 +4122,11 @@ function draw(){
   dial();
   $('kinds').innerHTML=['전체',...KINDS].map(k=>`<button type="button" data-k="${k}" aria-pressed="${k==='전체'?!S.k.length:S.k.includes(k)}">${k}</button>`).join('');
   $('cafes').innerHTML=['둘 다',...CAFE].map((c,i)=>`<button type="button" data-b="${i-1}" aria-pressed="${i-1===S.b}">${c}</button>`).join('');
-  $('jwa').value=S.j;
+  const js=none()?'좌향 없음':S.j.length>3?`좌향 ${S.j.length}개`:S.j.map(ko).join('·');
+  $('jwa').innerHTML=`<option value="" hidden>${js||'전체'}</option><option value="-1">전체</option>`+[...HJ].map((_,i)=>`<option value="${i}">${S.j.includes(i)?'✓ ':''}${ko(i)} (${hj(i)})</option>`).join('')+'<option value="-2">좌향 없음</option>';
+  $('jwa').value='';
+  $('picked').hidden=none()||!S.j.length;
+  $('picked').innerHTML=none()?'':S.j.map(j=>`<button type="button" data-p="${j}" aria-label="${ko(j)} 빼기">${ko(j)} ✕</button>`).join('')+(S.j.length>1?'<button type="button" data-p="all">좌향 모두 빼기</button>':'');
   const q=S.q.trim().toLowerCase(),base=D.filter(s=>(S.b<0||s[7]===S.b)&&wallsOK(s)&&(!q||(s[3]+' '+s[4]).toLowerCase().includes(q)));
   const n={};base.forEach(s=>n[s[0]]=(n[s[0]]||0)+1);
   $('regions').innerHTML=['전체',...SIDO].map(r=>{const c=r==='전체'?base.length:n[r]||0;return `<button type="button" data-r="${r}" ${c?'':'data-z'} aria-pressed="${r===S.sido}">${r==='전체'?'전국':r}<b>${c.toLocaleString()}</b></button>`}).join('');
@@ -4126,7 +4135,7 @@ function draw(){
   $('gu').innerHTML=S.sido==='전체'?'<option value="전체">시도 먼저 고르기</option>':`<option value="전체">전체 (${reg.length})</option>`+Object.keys(g).sort((a,b)=>a.localeCompare(b,'ko')).map(x=>`<option value="${esc(x)}">${esc(x)} (${g[x]})</option>`).join('');
   $('gu').disabled=S.sido==='전체';$('gu').value=S.gu;
   const out=favOnly?D.filter(s=>F.includes(fname(s))):reg.filter(s=>inGu(s,S.gu));
-  const what=[S.j>=0?ko(S.j):S.j===-2?'좌향 없음':'',S.j===-2?'':S.k.join('·')].filter(Boolean).join(' ')||'모든 좌향';
+  const what=[js,none()?'':S.k.join('·')].filter(Boolean).join(' ')||'모든 좌향';
   $('count').textContent=`${S.sido==='전체'?'전국':S.sido}${S.gu==='전체'?'':' '+S.gu} ${what} ${out.length.toLocaleString()}곳`;
   if(favOnly)$('count').textContent=`♥ 마음에 든 매장 ${out.length.toLocaleString()}곳`;
   if((favOnly||S.b<0)&&out.length){const a=out.filter(s=>!s[7]).length,e=document.createElement('small');e.textContent=`스타벅스 ${a.toLocaleString()}곳, 투썸 ${(out.length-a).toLocaleString()}곳`;$('count').append(e)}
@@ -4148,16 +4157,17 @@ async function copyText(x){
   let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();return ok;
 }
 function set(p,focus){Object.assign(S,p);favOnly=false;favbar();shown=PAGE;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}draw();if(focus)document.querySelector(focus)?.focus({preventScroll:true})}
-$('jwa').innerHTML='<option value="-1">전체</option>'+[...HJ].map((_,i)=>`<option value="${i}">${ko(i)} (${hj(i)})</option>`).join('')+'<option value="-2">좌향 없음</option>';
-const pick=j=>set(j===-2?{j,k:[]}:{j});
-$('dial').addEventListener('click',e=>{const g=e.target.closest('.s');if(g){const i=+g.dataset.i;pick(i===S.j?-1:i)}});
-$('jwa').addEventListener('change',e=>pick(+e.target.value));
-$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({k:b.dataset.k==='전체'?[]:KINDS.filter(k=>S.k.includes(k)!==(k===b.dataset.k)),j:S.j===-2?-1:S.j},`[data-k="${b.dataset.k}"]`)});
+// 누른 좌향을 넣거나 뺌. -1 전체, -2 좌향 없음
+const pick=j=>set(j===-2?{j:[-2],k:[]}:{j:j===-1?[]:(S.j.includes(j)?S.j.filter(x=>x!==j):[...S.j.filter(x=>x>=0),j]).sort((a,b)=>a-b)});
+$('dial').addEventListener('click',e=>{const g=e.target.closest('.s');if(g)pick(+g.dataset.i)});
+$('jwa').addEventListener('change',e=>{if(e.target.value!=='')pick(+e.target.value)});
+$('picked').addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick(b.dataset.p==='all'?-1:+b.dataset.p);$('jwa').focus({preventScroll:true})}});
+$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({k:b.dataset.k==='전체'?[]:KINDS.filter(k=>S.k.includes(k)!==(k===b.dataset.k)),j:none()?[]:S.j},`[data-k="${b.dataset.k}"]`)});
 $('cafes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({b:+b.dataset.b},`[data-b="${b.dataset.b}"]`)});
 $('regions').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({sido:b.dataset.r,gu:'전체'},`[data-r="${b.dataset.r}"]`)});
 $('gu').addEventListener('change',e=>set({gu:e.target.value}));
 $('q').addEventListener('input',e=>set({q:e.target.value}));
-$('reset').addEventListener('click',()=>{$('q').value='';set({b:-1,j:-1,k:[],sido:'전체',gu:'전체',q:''})});
+$('reset').addEventListener('click',()=>{$('q').value='';set({b:-1,j:[],k:[],sido:'전체',gu:'전체',q:''})});
 $('more').addEventListener('click',()=>{shown+=PAGE*2;draw()});
 $('list').addEventListener('click',e=>{const b=e.target.closest('.fv');if(!b)return;const n=b.dataset.f,on=!F.includes(n);F=on?[...F,n]:F.filter(x=>x!==n);b.setAttribute('aria-pressed',on);b.textContent=on?'♥':'♡';saveF()});
 $('fonly').addEventListener('click',()=>{favOnly=!favOnly;shown=PAGE;favbar();draw();$('count').scrollIntoView({block:'center'})});
@@ -4168,7 +4178,8 @@ const hot=window.claude?.hot;
 async function boot(d){
   let o=d;try{if(!o?.k)o=JSON.parse(localStorage.getItem(KEY))}catch{}
   if(o&&typeof o.k==='string')o.k=o.k==='전체'?[]:[o.k]; // 예전에 저장된 한 개짜리 선택
-  if(o&&Array.isArray(o.k)&&o.k.every(k=>KINDS.includes(k))&&Number.isInteger(o.j)&&o.j>=-2&&o.j<24&&(o.sido==='전체'||SIDO.includes(o.sido)))S={...START,...o,b:[0,1].includes(o.b)?o.b:-1,q:String(o.q||'')};
+  if(o&&Number.isInteger(o.j))o.j=o.j===-1?[]:[o.j];
+  if(o&&Array.isArray(o.k)&&o.k.every(k=>KINDS.includes(k))&&Array.isArray(o.j)&&(o.j.length===1&&o.j[0]===-2||o.j.every(j=>Number.isInteger(j)&&j>=0&&j<24))&&(o.sido==='전체'||SIDO.includes(o.sido)))S={...START,...o,b:[0,1].includes(o.b)?o.b:-1,q:String(o.q||'')};
   $('q').value=S.q;dial();
   try{D=JSON.parse(document.getElementById('data').textContent)}catch{$('count').textContent='매장 자료를 불러오지 못했습니다. 새로고침해 주세요.';return}
   try{const v=JSON.parse(localStorage.getItem(FKEY)),all=new Set(D.map(fname));if(Array.isArray(v))F=[...new Set(v)].filter(n=>all.has(n))}catch{}
