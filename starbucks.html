@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <title>스타벅스 좌향 찾기</title>
-<meta name="claude:search" content="전국 스타벅스 2,221개 매장을 좌향으로 찾는 검색 페이지. 24방위 나침반에서 좌를 누르고 하괘·체괘·소공망·대공망, 시도와 시군구를 고르면 해당 매장과 주소, 벽 방향별 좌향이 지역별로 나온다. 붉은 바탕에 큰 나경(패철) 모양. 풍수 좌향 조회, 매장 검색기.">
+<meta name="claude:search" content="전국 스타벅스 2,221개 매장을 좌향으로 찾는 검색 페이지. 24방위 나침반에서 좌를 누르고 하괘·체괘·소공망·대공망(여러 개 선택 가능), 시도와 시군구를 고르면 해당 매장과 주소, 벽 방향별 좌향이 지역별로 나온다. 붉은 바탕에 큰 나경(패철) 모양. 풍수 좌향 조회, 매장 검색기.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700&display=swap">
 <style>
@@ -37,7 +37,7 @@ header select,header input{width:100%;height:48px;border:0;border-radius:6px;pad
 <div>
 <h1>스타벅스 좌향 찾기</h1>
 <p>나침반에서 좌(坐)를 누르세요. 위쪽이 북쪽입니다.</p>
-<fieldset style="margin-top:16px"><legend>구분</legend><div id="kinds"></div></fieldset>
+<fieldset style="margin-top:16px"><legend>구분 (여러 개 고를 수 있음)</legend><div id="kinds"></div></fieldset>
 <div class="f">
 <div><label for="jwa">좌향</label><select id="jwa"></select></div>
 <div><label for="gu">시군구</label><select id="gu"></select></div>
@@ -2304,16 +2304,16 @@ header select,header input{width:100%;height:48px;border:0;border-radius:6px;pad
 <script>
 {
 const KO='임자계축간인갑묘을진손사병오정미곤신경유신술건해',HJ='壬子癸丑艮寅甲卯乙辰巽巳丙午丁未坤申庚酉辛戌乾亥';
-const KIND=['하괘','체괘','소공망','대공망'],KINDS=['전체',...KIND,'귀갑공망'];
+const KIND=['하괘','체괘','소공망','대공망'],KINDS=[...KIND,'귀갑공망'];
 const SIDO=['서울','경기','인천','부산','대구','전남·광주','대전','울산','세종','강원','충북','충남','전북','경북','경남','제주'];
 const PAGE=60,KEY='jwahyang-find-1',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ko=i=>KO[i]+'좌'+KO[(i+12)%24]+'향',hj=i=>HJ[i]+'坐'+HJ[(i+12)%24]+'向';
-// j: 0~23 좌향, -1 전체, -2 건물 자료 없음
-const START={j:11,k:'대공망',sido:'전체',gu:'전체',q:''};
+// j: 0~23 좌향, -1 전체, -2 건물 자료 없음. k: 고른 구분들(여러 개면 하나라도 맞으면 됨), 빈 배열은 전체
+const START={j:11,k:['대공망'],sido:'전체',gu:'전체',q:''};
 let S={...START},D=[],shown=PAGE;
-const wallOK=w=>(S.j===-1||w[0]===S.j)&&(S.k==='전체'||(S.k==='귀갑공망'?w[2]!=='':KIND[w[1]]===S.k));
-const wallsOK=s=>S.j===-2?!s[6].length:S.j===-1&&S.k==='전체'?true:s[6].some(wallOK);
+const wallOK=w=>(S.j===-1||w[0]===S.j)&&(!S.k.length||S.k.includes(KIND[w[1]])||(w[2]!==''&&S.k.includes('귀갑공망')));
+const wallsOK=s=>S.j===-2?!s[6].length:S.j===-1&&!S.k.length?true:s[6].some(wallOK);
 const inGu=(s,g)=>g==='전체'||s[1]===g||s[2]===g;
 
 function dial(){
@@ -2332,13 +2332,13 @@ function dial(){
   $('dial').innerHTML=h;
 }
 function card(s){
-  const any=S.j!==-1||S.k!=='전체';
+  const any=S.j!==-1||S.k.length>0;
   const w=s[6].map(w=>`<span class="${any&&wallOK(w)?'hit':''}">${ko(w[0])} ${KIND[w[1]]}${w[2]?' ·귀갑공망('+esc(w[2])+')':''} ${w[3].toFixed(1)}° ${w[4]}%</span>`).join('');
   return `<li><strong>${esc(s[3])}</strong><a href="https://map.naver.com/p/search/${encodeURIComponent(s[4].split(',')[0].replace(/\(.*$/,'').trim())}" target="_blank" rel="noopener">지도에서 보기</a><p>${esc(s[4])}</p><div class="w">${w}</div><p>${esc(s[5])}</p></li>`;
 }
 function draw(){
   dial();
-  $('kinds').innerHTML=KINDS.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===S.k}">${k}</button>`).join('');
+  $('kinds').innerHTML=['전체',...KINDS].map(k=>`<button type="button" data-k="${k}" aria-pressed="${k==='전체'?!S.k.length:S.k.includes(k)}">${k}</button>`).join('');
   $('jwa').value=S.j;
   const q=S.q.trim().toLowerCase(),base=D.filter(s=>wallsOK(s)&&(!q||(s[3]+' '+s[4]).toLowerCase().includes(q)));
   const n={};base.forEach(s=>n[s[0]]=(n[s[0]]||0)+1);
@@ -2348,7 +2348,7 @@ function draw(){
   $('gu').innerHTML=S.sido==='전체'?'<option value="전체">시도 먼저 고르기</option>':`<option value="전체">전체 (${reg.length})</option>`+Object.keys(g).sort((a,b)=>a.localeCompare(b,'ko')).map(x=>`<option value="${esc(x)}">${esc(x)} (${g[x]})</option>`).join('');
   $('gu').disabled=S.sido==='전체';$('gu').value=S.gu;
   const out=reg.filter(s=>inGu(s,S.gu));
-  const what=[S.j>=0?ko(S.j):S.j===-2?'건물 자료 없음':'',S.k==='전체'||S.j===-2?'':S.k].filter(Boolean).join(' ')||'모든 좌향';
+  const what=[S.j>=0?ko(S.j):S.j===-2?'건물 자료 없음':'',S.j===-2?'':S.k.join('·')].filter(Boolean).join(' ')||'모든 좌향';
   $('count').textContent=`${S.sido==='전체'?'전국':S.sido}${S.gu==='전체'?'':' '+S.gu} ${what} ${out.length.toLocaleString()}곳`;
   const tot={};out.forEach(s=>{const k=s[0]+' '+s[2];tot[k]=(tot[k]||0)+1});
   let h='',last='';
@@ -2358,20 +2358,21 @@ function draw(){
 }
 function set(p,focus){Object.assign(S,p);shown=PAGE;try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}draw();if(focus)document.querySelector(focus)?.focus({preventScroll:true})}
 $('jwa').innerHTML='<option value="-1">전체</option>'+[...HJ].map((_,i)=>`<option value="${i}">${ko(i)} (${hj(i)})</option>`).join('')+'<option value="-2">건물 자료 없음</option>';
-const pick=j=>set(j===-2?{j,k:'전체'}:{j});
+const pick=j=>set(j===-2?{j,k:[]}:{j});
 $('dial').addEventListener('click',e=>{const g=e.target.closest('.s');if(g){const i=+g.dataset.i;pick(i===S.j?-1:i)}});
 $('jwa').addEventListener('change',e=>pick(+e.target.value));
-$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({k:b.dataset.k,j:S.j===-2?-1:S.j},`[data-k="${b.dataset.k}"]`)});
+$('kinds').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({k:b.dataset.k==='전체'?[]:KINDS.filter(k=>S.k.includes(k)!==(k===b.dataset.k)),j:S.j===-2?-1:S.j},`[data-k="${b.dataset.k}"]`)});
 $('regions').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({sido:b.dataset.r,gu:'전체'},`[data-r="${b.dataset.r}"]`)});
 $('gu').addEventListener('change',e=>set({gu:e.target.value}));
 $('q').addEventListener('input',e=>set({q:e.target.value}));
-$('reset').addEventListener('click',()=>{$('q').value='';set({j:-1,k:'전체',sido:'전체',gu:'전체',q:''})});
+$('reset').addEventListener('click',()=>{$('q').value='';set({j:-1,k:[],sido:'전체',gu:'전체',q:''})});
 $('more').addEventListener('click',()=>{shown+=PAGE*2;draw()});
 addEventListener('claude:export',e=>e.detail.setRows('#list',D.map(s=>({시도:s[0],시군구:s[2],매장명:s[3],주소:s[4],좌향:s[6].map(w=>ko(w[0])+' '+KIND[w[1]]+(w[2]?'·귀갑공망':'')+' '+w[3]+'°').join(' / '),판정:s[5]}))));
 const hot=window.claude?.hot;
 async function boot(d){
   let o=d;try{if(!o?.k)o=JSON.parse(localStorage.getItem(KEY))}catch{}
-  if(o&&KINDS.includes(o.k)&&Number.isInteger(o.j)&&o.j>=-2&&o.j<24&&(o.sido==='전체'||SIDO.includes(o.sido)))S={...START,...o,q:String(o.q||'')};
+  if(o&&typeof o.k==='string')o.k=o.k==='전체'?[]:[o.k]; // 예전에 저장된 한 개짜리 선택
+  if(o&&Array.isArray(o.k)&&o.k.every(k=>KINDS.includes(k))&&Number.isInteger(o.j)&&o.j>=-2&&o.j<24&&(o.sido==='전체'||SIDO.includes(o.sido)))S={...START,...o,q:String(o.q||'')};
   $('q').value=S.q;dial();
   try{D=JSON.parse(document.getElementById('data').textContent)}catch{$('count').textContent='매장 자료를 불러오지 못했습니다. 새로고침해 주세요.';return}
   if(S.gu!=='전체'&&!D.some(s=>s[0]===S.sido&&inGu(s,S.gu)))S.gu='전체';
