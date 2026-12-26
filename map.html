@@ -4,13 +4,13 @@
 #m{position:fixed;left:0;top:74px;width:100vw;height:calc(100vh - 74px);transform-origin:0 0}
 #g{display:none;position:fixed;left:0;right:0;top:74px;bottom:0;cursor:grab;touch-action:none}
 #t,#z{position:fixed;left:8px;display:flex;background:#fff;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.45);overflow:hidden}
-#t{top:82px}#z{top:124px;flex-direction:column;width:40px}
-#t button,#z button{border:0;background:#fff;color:#1c2b3a;font:700 13px "Malgun Gothic",sans-serif;height:34px;padding:0 12px;cursor:pointer}
+#t{top:82px}#z{top:130px;flex-direction:column;width:40px}
+#t button,#z button{border:0;background:#fff;color:#1c2b3a;font:800 15px "Malgun Gothic",sans-serif;height:40px;padding:0 16px;cursor:pointer}
 #t button.on{background:#2a7de1;color:#fff}#z button{padding:0;height:40px;font-size:22px}#z button:disabled{color:#b6bfca}
 #z span{font:700 11px/22px "Malgun Gothic",sans-serif;text-align:center;color:#1f3a5f;border:solid #dfe4ea;border-width:1px 0}
 #e{display:none;position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:20px 24px;background:#fff;border-radius:10px;font:15px/1.7 "Malgun Gothic",sans-serif;color:#1c2b3a}
 #e b{color:#1f3a5f}#e code{background:#eef2f7;padding:2px 6px;user-select:text}</style></head><body>
-<div id="m"></div><div id="g"></div><div id="t"><button type="button">지도</button><button type="button" class="on">스카이뷰</button></div><div id="z"><button type="button" title="확대">+</button><span></span><button type="button" title="축소">−</button></div><div id="e"></div>
+<div id="m"></div><div id="g"></div><div id="t"><button type="button" class="on">위성사진</button><button type="button">일반지도</button></div><div id="z"><button type="button" title="확대">+</button><span></span><button type="button" title="축소">−</button></div><div id="e"></div>
 <script>
 window.__jhLocal=true;window.__jhPC=/[?&]pc=1/.test(location.search);
 (function(){
@@ -19,10 +19,11 @@ var S=1,sky=true,label=true,M=document.getElementById('m'),G=document.getElement
    그 사진을 원래 크기로 펼쳐 보이면 화질을 잃지 않고 0단계 크기가 된다. 한 번 더 키우면 네이버 최고확대와 같은 크기. */
 function hd(){return window.devicePixelRatio>1}
 function floor(){return !sky||hd()?1:0}
-function maxS(){return sky?(hd()?4:2):1}
+function maxS(){return floor()?4:2}
+function depth(){return map.getLevel()-Math.log2(S)} /* 화면에 보이는 실제 확대 단계: 0=닥터풍수 최고, -1=네이버 최고 크기 */
 function top0(){return innerHeight-74}
 function ui(){if(!map)return;var l=map.getLevel();Z[0].disabled=l<=floor()&&S>=maxS();Z[2].disabled=l>=14;
-  Z[1].textContent=S>1?(hd()?(S===2?'0단계':'최대'):'최대'):l+'단계';T[0].className=sky?'':'on';T[1].className=sky?'on':'';
+  Z[1].textContent=depth()<0?'최대':depth()+'단계';T[0].className=sky?'on':'';T[1].className=sky?'':'on';
   G.style.display=S>1?'block':'none'}
 function unit(){return 2.5*Math.pow(2,map.getLevel()-3)} /* 화면 1칸의 카카오 좌표 크기 */
 function setS(s,x,y){
@@ -42,20 +43,26 @@ function save(){var c=map.getCenter().toCoords();history.replaceState(null,'',lo
 window.__jhMove=function(la,lo,lv){
   if(!map){pend=[la,lo,lv];return}
   if(S>1)setS(1);map.setLevel(lv||2);map.setCenter(new kakao.maps.LatLng(la,lo));save()};
-/* 주소·장소 찾기: 카카오 검색 */
+/* 주소·장소 찾기: 카카오 검색. 주소(최대 5)와 장소(최대 15)를 한 목록으로 */
 window.__jhFind=function(q,cb){
   if(!map||!kakao.maps.services){cb(null);return}
-  var S=kakao.maps.services,OK=S.Status.OK;
-  new S.Geocoder().addressSearch(q,function(r,s){
-    if(s===OK&&r.length){cb(r.map(function(a){return{lat:+a.y,lon:+a.x,display_name:a.address_name}}));return}
-    new S.Places().keywordSearch(q,function(r2,s2){cb(s2===OK?r2.map(function(a){return{lat:+a.y,lon:+a.x,display_name:a.place_name+' ('+(a.road_address_name||a.address_name)+')'}}):null)})})};
-function type(){if(!sky&&S>1)setS(1);map.setMapTypeId(kakao.maps.MapTypeId[sky?(label?'HYBRID':'SKYVIEW'):'ROADMAP']);if(map.getLevel()<floor())map.setLevel(floor());ui()}
+  var S=kakao.maps.services,OK=S.Status.OK,A=null,P=null;
+  function fin(){if(A&&P){var l=A.concat(P);cb(l.length?l:null)}}
+  new S.Geocoder().addressSearch(q,function(r,s){A=s===OK?r.slice(0,5).map(function(a){return{lat:+a.y,lon:+a.x,name:a.address_name,kind:'주소',addr:(a.road_address&&a.road_address.building_name)||'',display_name:a.address_name}}):[];fin()});
+  new S.Places().keywordSearch(q,function(r,s){P=s===OK?r.map(function(a){return{lat:+a.y,lon:+a.x,name:a.place_name,kind:(a.category_name||'').split('>').pop().trim(),addr:a.road_address_name||a.address_name,display_name:a.place_name}}):[];fin()})};
+/* 위성사진 ↔ 일반지도: 보던 자리와 확대 크기를 그대로 둔다 */
+function type(){
+  var d=depth(),c=map.getCenter(),l=Math.max(floor(),d),K=kakao.maps.MapTypeId;
+  if(map.getLevel()<l)map.setLevel(l);
+  map.setMapTypeId(sky?(label?K.HYBRID:K.SKYVIEW):K.ROADMAP);
+  if(map.getLevel()!==l)map.setLevel(l);
+  map.setCenter(c);setS(Math.pow(2,l-d))}
 window.__jhLabel=function(on){label=on;if(map)type()};
 function start(){
   var K=kakao.maps,q=location.search.match(/urlX=(-?\d+)&urlY=(-?\d+)(?:&urlLevel=(\d+))?/);
   var c=q?new K.Coords(+q[1],+q[2]).toLatLng():new K.LatLng(37.5665,126.9780);
   map=new K.Map(document.getElementById('m'),{center:c,level:q&&q[3]?+q[3]:3,mapTypeId:K.MapTypeId.HYBRID});
-  T[0].onclick=function(){sky=false;type()};T[1].onclick=function(){sky=true;type()};
+  T[0].onclick=function(){if(!sky){sky=true;type()}};T[1].onclick=function(){if(sky){sky=false;type()}};
   Z[0].onclick=function(){zoomIn()};Z[2].onclick=function(){zoomOut()};
   K.event.addListener(map,'zoom_changed',ui);
   /* 카카오가 더 못 키우는 데서 휠을 올리면 돋보기로 이어진다 */
@@ -1180,11 +1187,17 @@ Array.prototype.forEach.call(document.querySelectorAll('#jh-menu .mi'),function(
     var h=document.createElement('div');h.style.cssText='padding:10px 12px;font-weight:700;background:#e8f1ec;border-radius:8px 8px 0 0';
     h.textContent='"'+q+'" 찾은 곳 '+arr.length+'개 — 맞는 곳을 눌러 주세요';
     o.appendChild(h);
-    arr.forEach(function(c){
-      var r=document.createElement('div');r.textContent=c.display_name||(c.lat+', '+c.lon);
+    function addRow(c){
+      var r=document.createElement('div');
+      if(c.name){
+        var n=document.createElement('b'),k=document.createElement('span'),d=document.createElement('div');
+        n.textContent=c.name;k.textContent=c.kind;k.style.cssText='margin-left:8px;font-size:12px;color:#1f6b4f;background:#e8f1ec;border-radius:4px;padding:1px 6px;white-space:nowrap';
+        d.textContent=c.addr;d.style.cssText='font-size:13px;color:#5b6b63;margin-top:2px';r.appendChild(n);if(c.kind)r.appendChild(k);if(c.addr)r.appendChild(d);
+      }else r.textContent=c.display_name||(c.lat+', '+c.lon);
       r.style.cssText='padding:12px;border-top:1px solid #d5ddd8;cursor:pointer';
       r.onclick=function(){goPlace(c)};o.appendChild(r);
-    });
+    }
+    arr.forEach(addRow);
     var f=document.createElement('div');f.style.cssText='display:flex;gap:8px;padding:10px 12px;border-top:1px solid #d5ddd8';
     var b1=document.createElement('button'),b2=document.createElement('button');
     b1.textContent='지도 사이트에서 검색';b2.textContent='닫기';
@@ -2322,6 +2335,10 @@ resize();
   }catch(_){}
 })();
 </script><script>
+/* 측정 중에도 [위성사진/일반지도] 단추는 눌리게: 선 긋는 판보다 위로 올린다 */
+(function(){var m=document.getElementById('jh-mode'),t=document.getElementById('t');
+new MutationObserver(function(){t.style.zIndex=m.classList.contains('on')?'2147483647':''}).observe(m,{attributes:true,attributeFilter:['class']})})();
+
 /* 휴대폰·태블릿: 지도를 넓게 쓰고 [측정] [메뉴] 단추만 띄운다 */
 (function(){
 var W=Math.min(screen.width,screen.height),touch=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
