@@ -24,7 +24,7 @@ function depth(){return map.getLevel()-Math.log2(S)} /* 화면에 보이는 실�
 function top0(){return innerHeight-74}
 function ui(){if(!map)return;var l=map.getLevel();Z[0].disabled=depth()<=minD()+.01;Z[2].disabled=l>=14;
   Z[1].textContent=depth()<=minD()+.01?'최대':Math.max(0,Math.ceil(depth()-.01))+'단계';T[0].className=sky?'on':'';T[1].className=sky?'':'on';
-  G.style.display=S>1?'block':'none'}
+  G.style.display=S>1||navigator.maxTouchPoints>0?'block':'none'}
 function minD(){return floor()-Math.log2(maxS())}
 function unit(){return 2.5*Math.pow(2,map.getLevel()-3)} /* 화면 1칸의 카카오 좌표 크기 */
 /* 확대 단계를 d로 맞춘다(반 단계도 됨). x,y를 주면 그 자리가 움직이지 않게 확대한다 */
@@ -39,14 +39,26 @@ function setD(d,x,y){
   map.relayout();map.setCenter(new kakao.maps.Coords(c.getX()+dx,c.getY()-dy).toLatLng());
   if(sky)map.setMapTypeId(kakao.maps.MapTypeId[label&&depth()>minD()+.01?'HYBRID':'SKYVIEW']); /* 최대에서는 글자가 건물을 가려서 숨긴다 */
   save();ui()}
+/* 사진이 바뀌는 동안 보던 화면을 위에 덮어 두었다가, 새 사진이 다 오면 걷는다(번쩍임 방지) */
+var cv0=null,cb='';
+function hold(){if(cv0)cb=cv0.style.transform}
+function live(s,k,tx,ty){var a='translate('+tx+'px,'+ty+'px) scale(';M.style.transform=a+s*k+')';if(cv0)cv0.style.transform=a+k+') '+cb}
+function cover(d){
+  if(Math.max(floor(),Math.ceil(d-.001))===map.getLevel())return;
+  if(cv0)cv0.remove();
+  var o=M.cloneNode(true),t0=Date.now();o.removeAttribute('id');o.style.position='fixed';o.style.left='0';o.style.top='74px';o.style.transformOrigin='0 0';o.style.transition='';o.style.pointerEvents='none';
+  M.parentNode.insertBefore(o,G);cv0=o;
+  (function chk(){if(cv0!==o)return;
+    var g=[].slice.call(M.querySelectorAll('img')).filter(function(i){return i.width>=200}),ok=g.length&&g.every(function(i){return i.complete});
+    if((ok&&Date.now()-t0>120)||Date.now()-t0>900){o.remove();cv0=null}else setTimeout(chk,40)})()}
 /* 부드럽게: 먼저 화면을 살짝 키우거나 줄여 보이고, 끝나면 진짜로 맞춘다 */
 var busy=false;
 function glide(d,x,y){
   d=Math.max(minD(),Math.min(14,d));if(busy||Math.abs(d-depth())<.01)return;
   if(x===undefined){x=innerWidth/2;y=74+top0()/2}
   var k=Math.pow(2,depth()-d);busy=true;
-  M.style.transition='transform .16s ease-out';M.style.transform='translate('+x*(1-k)+'px,'+(y-74)*(1-k)+'px) scale('+S*k+')';
-  setTimeout(function(){busy=false;setD(d,x,y)},170)}
+  M.style.transition='transform .16s ease-out';hold();if(cv0)cv0.style.transition=M.style.transition;live(S,k,x*(1-k),(y-74)*(1-k));
+  setTimeout(function(){busy=false;cover(d);setD(d,x,y)},170)}
 function zoomIn(x,y){glide(Math.ceil(depth()-.01)-1,x,y)}
 function zoomOut(x,y){glide(Math.floor(depth()+.01)+1,x,y)}
 var KEY="3f5d38f2fb01cb058428457e436c766e",map=null,pend=null,E=document.getElementById('e');
@@ -78,25 +90,49 @@ function start(){
   Z[0].onclick=function(){zoomIn()};Z[2].onclick=function(){zoomOut()};
   K.event.addListener(map,'zoom_changed',ui);
   /* 휠은 직접 처리한다. 카카오 지도는 터치패드처럼 잘게 이어지는 휠을 거꾸로 읽는 일이 있다.
-     한 칸에 반 단계씩, 방향은 들어온 그대로. 손을 뗄 때 살짝 튀는 반대 방향은 무시한다 */
-  var acc=0,last=0,dir=0;
+     한 칸에 1/4 단계(약 1.2배)씩, 미끄러지듯 이어서 움직인다. 손을 뗄 때 살짝 튀는 반대 방향은 무시한다 */
+  var W=null,last=0,dir=0;
+  function wBegin(x,y,to){busy=true;W={z:depth(),s:S,x:x,y:y,cur:depth(),to:to===undefined?depth():to,t:0};M.style.transition='';hold();requestAnimationFrame(wStep)}
+  function wEnd(){var o=W;W=null;busy=false;cover(o.cur);setD(o.cur,o.x,o.y);return o}
+  function wStep(t){
+    if(!W)return;var dt=W.t?Math.min(50,t-W.t):16;W.t=t;
+    W.cur+=(W.to-W.cur)*(1-Math.exp(-dt/75));if(Math.abs(W.to-W.cur)<.004)W.cur=W.to;
+    var k=Math.pow(2,W.z-W.cur);
+    live(W.s,k,W.x*(1-k),(W.y-74)*(1-k));
+    if(W.cur===W.to){if(Date.now()-last>150){wEnd();return}}
+    else if(k>2.2||k<.7){var o=wEnd();wBegin(o.x,o.y,o.to);return}
+    requestAnimationFrame(wStep)}
   function wh(e){
-    e.preventDefault();e.stopPropagation();if(!e.deltaY)return;
+    e.preventDefault();e.stopPropagation();if(!e.deltaY||pin||(busy&&!W))return;
     var n=Date.now(),v=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?300:1)*(e.ctrlKey?6:1),s=v<0?-1:1;
-    if(n-last>300){acc=0;dir=0}
-    if(dir&&s!==dir){if(Math.abs(v)<30)return;acc=0}
-    last=n;dir=s;if(busy)return;acc+=v;
-    if(Math.abs(acc)>=40){acc=0;glide(Math.round((depth()+s*.5)*2)/2,e.clientX,e.clientY)}}
+    if(n-last>300)dir=0;
+    if(dir&&s!==dir){if(Math.abs(v)<30)return;if(W)W.to=W.cur}
+    last=n;dir=s;
+    if(W&&Math.hypot(e.clientX-W.x,e.clientY-W.y)>8){var o=wEnd();wBegin(e.clientX,e.clientY,o.to)}
+    if(!W)wBegin(e.clientX,e.clientY);
+    var a=Math.abs(v)>=50?.25:Math.abs(v)/50*.25;
+    W.to=Math.max(minD(),Math.min(14,Math.max(W.cur-.8,Math.min(W.cur+.8,W.to+s*a))))}
   M.addEventListener('wheel',wh,{capture:true,passive:false});G.addEventListener('wheel',wh,{passive:false});
   G.addEventListener('dblclick',function(e){zoomIn(e.clientX,e.clientY)});
-  /* 돋보기 상태에서 끌기(한 손가락)와 오므리기·벌리기(두 손가락) */
-  var P={},d0=0;
-  function dist(){var k=Object.keys(P);return k.length<2?0:Math.hypot(P[k[0]].x-P[k[1]].x,P[k[0]].y-P[k[1]].y)}
-  G.addEventListener('pointerdown',function(e){try{G.setPointerCapture(e.pointerId)}catch(_){}P[e.pointerId]={x:e.clientX,y:e.clientY};d0=dist()});
+  /* 손가락: 한 손가락은 이동, 두 손가락은 확대·축소. 카카오의 두 손가락 확대는 1단계에서 튕겨 돌아오므로 직접 처리한다 */
+  var P={},pin=null,mv=[0,0],raf=0;
+  function two(){var k=Object.keys(P);if(k.length<2)return null;var a=P[k[0]],b=P[k[1]];return{d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y)),x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
+  function shift(dx,dy){var c=map.getCenter().toCoords(),u=unit()/S;map.setCenter(new K.Coords(c.getX()-dx*u,c.getY()+dy*u).toLatLng())}
+  function flush(){raf=0;if(cv0){cv0.remove();cv0=null}if(mv[0]||mv[1]){shift(mv[0],mv[1]);mv=[0,0]}}
+  function pinch(){
+    var t=two();if(!t)return;
+    if(!pin){if(busy)return;if(raf){cancelAnimationFrame(raf);flush()}busy=true;pin={d:t.d,x:t.x,y:t.y,z:depth(),s:S,to:depth(),cx:t.x,cy:t.y};M.style.transition='';hold();return}
+    pin.to=Math.max(minD(),Math.min(14,pin.z-Math.log2(t.d/pin.d)));pin.cx=t.x;pin.cy=t.y;
+    var k=Math.pow(2,pin.z-pin.to);
+    live(pin.s,k,t.x-pin.x*k,t.y-74-(pin.y-74)*k)}
+  function endPinch(){if(!pin)return;var o=pin;pin=null;busy=false;cover(o.to);setD(o.to,o.x,o.y);shift(o.cx-o.x,o.cy-o.y);save()}
+  G.addEventListener('pointerdown',function(e){if(e.button)return;try{G.setPointerCapture(e.pointerId)}catch(_){}P[e.pointerId]={x:e.clientX,y:e.clientY};pinch()});
   G.addEventListener('pointermove',function(e){var o=P[e.pointerId];if(!o)return;var dx=e.clientX-o.x,dy=e.clientY-o.y;o.x=e.clientX;o.y=e.clientY;
-    if(Object.keys(P).length===1){var c=map.getCenter().toCoords(),u=unit()/S;map.setCenter(new K.Coords(c.getX()-dx*u,c.getY()+dy*u).toLatLng())}
-    else if(d0){var r=dist()/d0;if(r<0.7){P={};d0=0;zoomOut()}else if(r>1.5){P={};d0=0;zoomIn()}}});
-  function up(e){delete P[e.pointerId];d0=0;if(map)save()}G.addEventListener('pointerup',up);G.addEventListener('pointercancel',up);
+    if(Object.keys(P).length>1){pinch();return}
+    if(busy)return;mv[0]+=dx;mv[1]+=dy;if(!raf)raf=requestAnimationFrame(flush)});
+  function up(e){if(!P[e.pointerId])return;delete P[e.pointerId];if(raf){cancelAnimationFrame(raf);flush()}
+    if(pin)endPinch();if(map)save()}
+  G.addEventListener('pointerup',up);G.addEventListener('pointercancel',up);G.addEventListener('lostpointercapture',up);
   K.event.addListener(map,'idle',save);save();
   window.addEventListener('resize',function(){setD(depth())});ui();
   if(pend){window.__jhMove.apply(null,pend);pend=null}
