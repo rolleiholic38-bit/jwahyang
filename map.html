@@ -134,7 +134,7 @@ function start(){
     if(pin)endPinch();if(map)save()}
   G.addEventListener('pointerup',up);G.addEventListener('pointercancel',up);G.addEventListener('lostpointercapture',up);
   K.event.addListener(map,'idle',save);save();
-  window.addEventListener('resize',function(){setD(depth())});ui();
+  window.addEventListener('resize',function(){setD(depth())});setD(depth());
   if(pend){window.__jhMove.apply(null,pend);pend=null}
 }
 var s=document.createElement('script');
@@ -191,7 +191,10 @@ var cv=document.createElement('canvas');
 cv.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none;touch-action:none';
 document.body.appendChild(cv);
 var ctx=cv.getContext('2d');
-function resize(){var d=window.devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;ctx.setTransform(d,0,0,d,0,0);draw()}
+function fit(){var d=window.devicePixelRatio||1,b=cv.getBoundingClientRect(),w=Math.round(b.width*d),h=Math.round(b.height*d);
+  if(!w||!h||(cv.width===w&&cv.height===h))return;cv.width=w;cv.height=h;ctx.setTransform(w/b.width,0,0,h/b.height,0,0)}
+function resize(){fit();draw()}
+function at(e){var b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}}
 window.addEventListener('resize',resize);
 
 var p=document.createElement('div');p.id='jh-panel';
@@ -332,9 +335,9 @@ cv.addEventListener('pointerdown',function(e){
   if(!measure||e.button!==0)return;
   e.preventDefault();e.stopPropagation();
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  origin={x:e.clientX,y:e.clientY};cur=origin;dragging=true;adj=0;$('jh-adj').textContent='0.0°';draw();
+  fit();origin=at(e);cur=origin;dragging=true;adj=0;$('jh-adj').textContent='0.0°';draw();
 });
-cv.addEventListener('pointermove',function(e){if(!dragging)return;cur={x:e.clientX,y:e.clientY};draw()});
+cv.addEventListener('pointermove',function(e){if(!dragging)return;cur=at(e);draw()});
 function end(e){if(!dragging)return;dragging=false;try{cv.releasePointerCapture(e.pointerId)}catch(_){}}
 cv.addEventListener('pointerup',end);
 cv.addEventListener('pointercancel',end);
@@ -344,7 +347,7 @@ function line(x1,y1,x2,y2,color,w,dash){
   ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
 }
 function draw(){
-  ctx.clearRect(0,0,innerWidth,innerHeight);
+  ctx.clearRect(0,0,cv.width,cv.height);
   if(!origin||!cur)return;
   var dx=cur.x-origin.x,dy=cur.y-origin.y,len=Math.hypot(dx,dy);
   if(len<3)return;
