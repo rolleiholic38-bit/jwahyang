@@ -22,27 +22,39 @@ function floor(){return !sky||hd()?1:0}
 function maxS(){return floor()?4:2}
 function depth(){return map.getLevel()-Math.log2(S)} /* 화면에 보이는 실제 확대 단계: 0=닥터풍수 최고, -1=네이버 최고 크기 */
 function top0(){return innerHeight-74}
-function ui(){if(!map)return;var l=map.getLevel();Z[0].disabled=l<=floor()&&S>=maxS();Z[2].disabled=l>=14;
-  Z[1].textContent=depth()<0?'최대':depth()+'단계';T[0].className=sky?'on':'';T[1].className=sky?'':'on';
+function ui(){if(!map)return;var l=map.getLevel();Z[0].disabled=depth()<=minD()+.01;Z[2].disabled=l>=14;
+  Z[1].textContent=depth()<=minD()+.01?'최대':Math.max(0,Math.ceil(depth()-.01))+'단계';T[0].className=sky?'on':'';T[1].className=sky?'':'on';
   G.style.display=S>1?'block':'none'}
+function minD(){return floor()-Math.log2(maxS())}
 function unit(){return 2.5*Math.pow(2,map.getLevel()-3)} /* 화면 1칸의 카카오 좌표 크기 */
-function setS(s,x,y){
-  var c=map.getCenter().toCoords(),u=unit(),dx=0,dy=0;
-  if(x!==undefined){dx=(x-innerWidth/2)*u*(1/S-1/s);dy=(y-74-top0()/2)*u*(1/S-1/s)}
-  S=s;M.style.width=innerWidth/s+'px';M.style.height=top0()/s+'px';M.style.transform=s>1?'scale('+s+')':'';
+/* 확대 단계를 d로 맞춘다(반 단계도 됨). x,y를 주면 그 자리가 움직이지 않게 확대한다 */
+function setD(d,x,y){
+  d=Math.max(minD(),Math.min(14,d));
+  var c=map.getCenter().toCoords(),u0=unit()/S,l=Math.max(floor(),Math.ceil(d-.001)),dx=0,dy=0;
+  S=Math.pow(2,l-d);if(S<1.001)S=1;
+  var u1=2.5*Math.pow(2,l-3)/S;
+  if(x!==undefined){dx=(x-innerWidth/2)*(u0-u1);dy=(y-74-top0()/2)*(u0-u1)}
+  M.style.transition='';M.style.width=innerWidth/S+'px';M.style.height=top0()/S+'px';M.style.transform=S>1?'scale('+S+')':'';
+  if(map.getLevel()!==l)map.setLevel(l);
   map.relayout();map.setCenter(new kakao.maps.Coords(c.getX()+dx,c.getY()-dy).toLatLng());
-  if(sky)map.setMapTypeId(kakao.maps.MapTypeId[label&&!(s>1&&s===maxS())?'HYBRID':'SKYVIEW']); /* 최대에서는 글자가 건물을 가려서 숨긴다 */
+  if(sky)map.setMapTypeId(kakao.maps.MapTypeId[label&&depth()>minD()+.01?'HYBRID':'SKYVIEW']); /* 최대에서는 글자가 건물을 가려서 숨긴다 */
   save();ui()}
-function zoomIn(x,y){if(map.getLevel()<=floor()){if(S<maxS())setS(S*2,x,y)}
-  else{var u=unit(),c=map.getCenter().toCoords();map.setLevel(map.getLevel()-1);
-    if(x!==undefined)map.setCenter(new kakao.maps.Coords(c.getX()+(x-innerWidth/2)*u/2,c.getY()-(y-74-top0()/2)*u/2).toLatLng());ui()}}
-function zoomOut(x,y){if(S>1)setS(S/2,x,y);else{map.setLevel(map.getLevel()+1);ui()}}
+/* 부드럽게: 먼저 화면을 살짝 키우거나 줄여 보이고, 끝나면 진짜로 맞춘다 */
+var busy=false;
+function glide(d,x,y){
+  d=Math.max(minD(),Math.min(14,d));if(busy||Math.abs(d-depth())<.01)return;
+  if(x===undefined){x=innerWidth/2;y=74+top0()/2}
+  var k=Math.pow(2,depth()-d);busy=true;
+  M.style.transition='transform .16s ease-out';M.style.transform='translate('+x*(1-k)+'px,'+(y-74)*(1-k)+'px) scale('+S*k+')';
+  setTimeout(function(){busy=false;setD(d,x,y)},170)}
+function zoomIn(x,y){glide(Math.ceil(depth()-.01)-1,x,y)}
+function zoomOut(x,y){glide(Math.floor(depth()+.01)+1,x,y)}
 var KEY="3f5d38f2fb01cb058428457e436c766e",map=null,pend=null,E=document.getElementById('e');
 function err(h){E.innerHTML=h+'<br><br><a href="https://map.naver.com/">네이버지도로 열기</a> &nbsp; <a href="https://map.kakao.com/">예전 방식 다음지도로 열기</a>';E.style.display='block'}
 function save(){var c=map.getCenter().toCoords();history.replaceState(null,'',location.pathname+(window.__jhPC?'?pc=1&':'?')+'urlX='+Math.round(c.getX())+'&urlY='+Math.round(c.getY())+'&urlLevel='+map.getLevel())}
 window.__jhMove=function(la,lo,lv){
   if(!map){pend=[la,lo,lv];return}
-  if(S>1)setS(1);map.setLevel(lv||2);map.setCenter(new kakao.maps.LatLng(la,lo));save()};
+  setD(lv||2);map.setCenter(new kakao.maps.LatLng(la,lo));save()};
 /* 주소·장소 찾기: 카카오 검색. 주소(최대 5)와 장소(최대 15)를 한 목록으로 */
 window.__jhFind=function(q,cb){
   if(!map||!kakao.maps.services){cb(null);return}
@@ -52,11 +64,11 @@ window.__jhFind=function(q,cb){
   new S.Places().keywordSearch(q,function(r,s){P=s===OK?r.map(function(a){return{lat:+a.y,lon:+a.x,name:a.place_name,kind:(a.category_name||'').split('>').pop().trim(),addr:a.road_address_name||a.address_name,display_name:a.place_name}}):[];fin()})};
 /* 위성사진 ↔ 일반지도: 보던 자리와 확대 크기를 그대로 둔다 */
 function type(){
-  var d=depth(),c=map.getCenter(),l=Math.max(floor(),d),K=kakao.maps.MapTypeId;
+  var d=depth(),c=map.getCenter(),l=Math.max(floor(),Math.ceil(d-.001)),K=kakao.maps.MapTypeId;
   if(map.getLevel()<l)map.setLevel(l);
   map.setMapTypeId(sky?(label?K.HYBRID:K.SKYVIEW):K.ROADMAP);
   if(map.getLevel()!==l)map.setLevel(l);
-  map.setCenter(c);setS(Math.pow(2,l-d))}
+  S=Math.pow(2,l-d);map.setCenter(c);setD(d)}
 window.__jhLabel=function(on){label=on;if(map)type()};
 function start(){
   var K=kakao.maps,q=location.search.match(/urlX=(-?\d+)&urlY=(-?\d+)(?:&urlLevel=(\d+))?/);
@@ -65,10 +77,17 @@ function start(){
   T[0].onclick=function(){if(!sky){sky=true;type()}};T[1].onclick=function(){if(sky){sky=false;type()}};
   Z[0].onclick=function(){zoomIn()};Z[2].onclick=function(){zoomOut()};
   K.event.addListener(map,'zoom_changed',ui);
-  /* 카카오가 더 못 키우는 데서 휠을 올리면 돋보기로 이어진다 */
-  M.addEventListener('wheel',function(e){if(map.getLevel()<=floor()&&e.deltaY<0&&maxS()>1){e.preventDefault();e.stopPropagation();wh(e)}},{capture:true,passive:false});
-  G.addEventListener('wheel',function(e){e.preventDefault();wh(e)},{passive:false});
-  var wt=0;function wh(e){var t=Date.now();if(t-wt<220)return;wt=t;if(e.deltaY<0)zoomIn(e.clientX,e.clientY);else zoomOut(e.clientX,e.clientY)}
+  /* 휠은 직접 처리한다. 카카오 지도는 터치패드처럼 잘게 이어지는 휠을 거꾸로 읽는 일이 있다.
+     한 칸에 반 단계씩, 방향은 들어온 그대로. 손을 뗄 때 살짝 튀는 반대 방향은 무시한다 */
+  var acc=0,last=0,dir=0;
+  function wh(e){
+    e.preventDefault();e.stopPropagation();if(!e.deltaY)return;
+    var n=Date.now(),v=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?300:1)*(e.ctrlKey?6:1),s=v<0?-1:1;
+    if(n-last>300){acc=0;dir=0}
+    if(dir&&s!==dir){if(Math.abs(v)<30)return;acc=0}
+    last=n;dir=s;if(busy)return;acc+=v;
+    if(Math.abs(acc)>=40){acc=0;glide(Math.round((depth()+s*.5)*2)/2,e.clientX,e.clientY)}}
+  M.addEventListener('wheel',wh,{capture:true,passive:false});G.addEventListener('wheel',wh,{passive:false});
   G.addEventListener('dblclick',function(e){zoomIn(e.clientX,e.clientY)});
   /* 돋보기 상태에서 끌기(한 손가락)와 오므리기·벌리기(두 손가락) */
   var P={},d0=0;
@@ -79,7 +98,7 @@ function start(){
     else if(d0){var r=dist()/d0;if(r<0.7){P={};d0=0;zoomOut()}else if(r>1.5){P={};d0=0;zoomIn()}}});
   function up(e){delete P[e.pointerId];d0=0;if(map)save()}G.addEventListener('pointerup',up);G.addEventListener('pointercancel',up);
   K.event.addListener(map,'idle',save);save();
-  window.addEventListener('resize',function(){if(S>maxS())S=maxS();setS(S)});ui();
+  window.addEventListener('resize',function(){setD(depth())});ui();
   if(pend){window.__jhMove.apply(null,pend);pend=null}
 }
 var s=document.createElement('script');
