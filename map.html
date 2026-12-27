@@ -3,41 +3,56 @@
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#2b3a33}
 #m{position:fixed;left:0;top:74px;width:100vw;height:calc(100vh - 74px);transform-origin:0 0}
 #g{display:none;position:fixed;left:0;right:0;top:74px;bottom:0;cursor:grab;touch-action:none}
-#t,#z{position:fixed;left:8px;display:flex;background:#fff;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.45);overflow:hidden}
-#t{top:82px}#z{top:130px;flex-direction:column;width:40px}
-#t button,#z button{border:0;background:#fff;color:#1c2b3a;font:800 15px "Malgun Gothic",sans-serif;height:40px;padding:0 16px;cursor:pointer}
-#t button.on{background:#2a7de1;color:#fff}#z button{padding:0;height:40px;font-size:22px}#z button:disabled{color:#b6bfca}
+#t,#z,#k{position:fixed;left:8px;display:flex;background:#fff;border-radius:6px;box-shadow:0 1px 5px rgba(0,0,0,.45);overflow:hidden}
+#t{top:82px}#k{top:82px;left:206px}#z{top:130px;flex-direction:column;width:40px}
+#t button,#z button,#k button{border:0;background:#fff;color:#1c2b3a;font:800 15px "Malgun Gothic",sans-serif;height:40px;padding:0 16px;cursor:pointer}
+#t button.on{background:#2a7de1;color:#fff}#k button.on{background:#1f3a5f;color:#fff}@media(max-width:420px){#t button,#k button{padding:0 10px}#k{left:182px}}#z button{padding:0;height:40px;font-size:22px}#z button:disabled{color:#b6bfca}
 #z span{font:700 11px/22px "Malgun Gothic",sans-serif;text-align:center;color:#1f3a5f;border:solid #dfe4ea;border-width:1px 0}
 #e{display:none;position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:20px 24px;background:#fff;border-radius:10px;font:15px/1.7 "Malgun Gothic",sans-serif;color:#1c2b3a}
 #e b{color:#1f3a5f}#e code{background:#eef2f7;padding:2px 6px;user-select:text}</style></head><body>
-<div id="m"></div><div id="g"></div><div id="t"><button type="button" class="on">위성사진</button><button type="button">일반지도</button></div><div id="z"><button type="button" title="확대">+</button><span></span><button type="button" title="축소">−</button></div><div id="e"></div>
+<div id="m"></div><div id="g"></div><div id="t"><button type="button" class="on">위성사진</button><button type="button">일반지도</button></div><div id="k"><button type="button">카카오</button><button type="button">네이버</button></div><div id="z"><button type="button" title="확대">+</button><span></span><button type="button" title="축소">−</button></div><div id="e"></div>
 <script>
-window.__jhLocal=true;window.__jhPC=/[?&]pc=1/.test(location.search);
+window.__jhLocal=true;window.__jhPC=/[?&]pc=1/.test(location.search);window.__jhNaver=/[?&]map=n/.test(location.search);
 (function(){
-var S=1,sky=true,label=true,M=document.getElementById('m'),G=document.getElementById('g'),Z=document.getElementById('z').children,T=document.getElementById('t').children;
+var S=1,sky=true,label=true,M=document.getElementById('m'),G=document.getElementById('g'),Z=document.getElementById('z').children,T=document.getElementById('t').children,B=document.getElementById('k').children;
+var N=window.__jhNaver,NID='hafh0doe97',MR=20037508.342789244;
+/* 네이버 지도: 카카오와 같은 방식으로 다룰 수 있게 맞춘다. 단계 = 20 - 네이버 줌(0단계는 닥터풍수 최고, -1은 네이버 최고) */
+function mll(x,y){return{lat:Math.atan(Math.sinh(y/MR*Math.PI))*180/Math.PI,lon:x/MR*180}}
+function merc(la,lo){return{_x:lo/180*MR,_y:Math.log(Math.tan((90+la)*Math.PI/360))/Math.PI*MR}}
+function XY(x,y){return N?{_x:x,_y:y}:new kakao.maps.Coords(x,y).toLatLng()}
+function LL(la,lo){return N?merc(la,lo):new kakao.maps.LatLng(la,lo)}
+function naverMap(c,l,t){
+  var V=naver.maps,d=document.createElement('div'),lv=l;d.style.cssText='width:100%;height:100%';M.appendChild(d);
+  function P(o){var a=mll(o._x,o._y);return new V.LatLng(a.lat,a.lon)}
+  var r=new V.Map(d,{center:P(c),zoom:20-l,minZoom:6,maxZoom:21,mapTypeId:V.MapTypeId[t],draggable:false,scrollWheel:false,pinchZoom:false,keyboardShortcuts:false,disableDoubleClickZoom:true,disableDoubleTapZoom:true,disableTwoFingerTapZoom:true,tileTransition:false,scaleControl:true,mapDataControl:false});
+  return{getCenter:function(){var o={_x:c._x,_y:c._y};o.toCoords=function(){return{getX:function(){return o._x},getY:function(){return o._y}}};return o},
+    setCenter:function(o){c={_x:o._x,_y:o._y};r.setCenter(P(c))},getLevel:function(){return lv},setLevel:function(n){lv=n;r.setZoom(20-n,false)},
+    relayout:function(){r.setSize(new V.Size(M.clientWidth,M.clientHeight))},setMapTypeId:function(n){if(n!==t){t=n;r.setMapTypeId(V.MapTypeId[n])}}}}
+function mt(){return N?(sky?(label&&depth()>minD()+.01?'HYBRID':'SATELLITE'):'NORMAL'):kakao.maps.MapTypeId[sky?(label&&depth()>minD()+.01?'HYBRID':'SKYVIEW'):'ROADMAP']}
 /* 돋보기: 화면 배율이 100%보다 크면 카카오는 1단계에서 멈추지만, 이때 받은 사진은 가로세로 2배로 촘촘하다(HD).
    그 사진을 원래 크기로 펼쳐 보이면 화질을 잃지 않고 0단계 크기가 된다. 한 번 더 키우면 네이버 최고확대와 같은 크기. */
 function hd(){return window.devicePixelRatio>1}
-function floor(){return !sky||hd()?1:0}
-function maxS(){return floor()?4:2}
+function floor(){return N?-1: !sky||hd()?1:0}
+function maxS(){return N?1:floor()?4:2}
 function depth(){return map.getLevel()-Math.log2(S)} /* 화면에 보이는 실제 확대 단계: 0=닥터풍수 최고, -1=네이버 최고 크기 */
 function top0(){return innerHeight-74}
 function ui(){if(!map)return;var l=map.getLevel();Z[0].disabled=depth()<=minD()+.01;Z[2].disabled=l>=14;
   Z[1].textContent=depth()<=minD()+.01?'최대':Math.max(0,Math.ceil(depth()-.01))+'단계';T[0].className=sky?'on':'';T[1].className=sky?'':'on';
-  G.style.display=S>1||navigator.maxTouchPoints>0?'block':'none'}
+  G.style.display=N||S>1||navigator.maxTouchPoints>0?'block':'none'}
 function minD(){return floor()-Math.log2(maxS())}
-function unit(){return 2.5*Math.pow(2,map.getLevel()-3)} /* 화면 1칸의 카카오 좌표 크기 */
+function uL(l){return N?MR*2/256/Math.pow(2,20-l):2.5*Math.pow(2,l-3)}
+function unit(){return uL(map.getLevel())} /* 화면 1칸의 지도 좌표 크기 */
 /* 확대 단계를 d로 맞춘다(반 단계도 됨). x,y를 주면 그 자리가 움직이지 않게 확대한다 */
 function setD(d,x,y){
   d=Math.max(minD(),Math.min(14,d));
   var c=map.getCenter().toCoords(),u0=unit()/S,l=Math.max(floor(),Math.ceil(d-.001)),dx=0,dy=0;
   S=Math.pow(2,l-d);if(S<1.001)S=1;
-  var u1=2.5*Math.pow(2,l-3)/S;
+  var u1=uL(l)/S;
   if(x!==undefined){dx=(x-innerWidth/2)*(u0-u1);dy=(y-74-top0()/2)*(u0-u1)}
   M.style.transition='';M.style.width=innerWidth/S+'px';M.style.height=top0()/S+'px';M.style.transform=S>1?'scale('+S+')':'';
   if(map.getLevel()!==l)map.setLevel(l);
-  map.relayout();map.setCenter(new kakao.maps.Coords(c.getX()+dx,c.getY()-dy).toLatLng());
-  if(sky)map.setMapTypeId(kakao.maps.MapTypeId[label&&depth()>minD()+.01?'HYBRID':'SKYVIEW']); /* 최대에서는 글자가 건물을 가려서 숨긴다 */
+  map.relayout();map.setCenter(XY(c.getX()+dx,c.getY()-dy));
+  map.setMapTypeId(mt()); /* 최대에서는 글자가 건물을 가려서 숨긴다 */
   save();ui()}
 /* 사진이 바뀌는 동안 보던 화면을 위에 덮어 두었다가, 새 사진이 다 오면 걷는다(번쩍임 방지) */
 var cv0=null,cb='';
@@ -63,32 +78,41 @@ function zoomIn(x,y){glide(Math.ceil(depth()-.01)-1,x,y)}
 function zoomOut(x,y){glide(Math.floor(depth()+.01)+1,x,y)}
 var KEY="3f5d38f2fb01cb058428457e436c766e",map=null,pend=null,E=document.getElementById('e');
 function err(h){E.innerHTML=h+'<br><br><a href="https://map.naver.com/">네이버지도로 열기</a> &nbsp; <a href="https://map.kakao.com/">예전 방식 다음지도로 열기</a>';E.style.display='block'}
-function save(){var c=map.getCenter().toCoords();history.replaceState(null,'',location.pathname+(window.__jhPC?'?pc=1&':'?')+'urlX='+Math.round(c.getX())+'&urlY='+Math.round(c.getY())+'&urlLevel='+map.getLevel())}
+function save(){var c=map.getCenter().toCoords();
+  if(N){history.replaceState(null,'',location.pathname+(window.__jhPC?'?pc=1&':'?')+'map=n&c='+c.getX().toFixed(2)+','+c.getY().toFixed(2)+','+(20-depth()).toFixed(2)+',0,0,0,dh');return}
+  history.replaceState(null,'',location.pathname+(window.__jhPC?'?pc=1&':'?')+'urlX='+Math.round(c.getX())+'&urlY='+Math.round(c.getY())+'&urlLevel='+map.getLevel())}
 window.__jhMove=function(la,lo,lv){
   if(!map){pend=[la,lo,lv];return}
-  setD(lv||2);map.setCenter(new kakao.maps.LatLng(la,lo));save()};
+  setD(lv||2);map.setCenter(LL(la,lo));save()};
+/* 카카오 ↔ 네이버: 보던 자리·크기·지도 종류 그대로 */
+function swap(n){if(!map||n===N)return;var c=map.getCenter(),a=N?mll(c._x,c._y):{lat:c.getLat(),lon:c.getLng()};
+  location.href=location.pathname+(window.__jhPC?'?pc=1&':'?')+(n?'map=n&':'')+'ll='+a.lat.toFixed(7)+','+a.lon.toFixed(7)+','+depth().toFixed(2)+(sky?'':'&t=r')}
 /* 주소·장소 찾기: 카카오 검색. 주소(최대 5)와 장소(최대 15)를 한 목록으로 */
 window.__jhFind=function(q,cb){
-  if(!map||!kakao.maps.services){cb(null);return}
+  if(!map||!window.kakao||!kakao.maps||!kakao.maps.services){cb(null);return}
   var S=kakao.maps.services,OK=S.Status.OK,A=null,P=null;
   function fin(){if(A&&P){var l=A.concat(P);cb(l.length?l:null)}}
   new S.Geocoder().addressSearch(q,function(r,s){A=s===OK?r.slice(0,5).map(function(a){return{lat:+a.y,lon:+a.x,name:a.address_name,kind:'주소',addr:(a.road_address&&a.road_address.building_name)||'',display_name:a.address_name}}):[];fin()});
   new S.Places().keywordSearch(q,function(r,s){P=s===OK?r.map(function(a){return{lat:+a.y,lon:+a.x,name:a.place_name,kind:(a.category_name||'').split('>').pop().trim(),addr:a.road_address_name||a.address_name,display_name:a.place_name}}):[];fin()})};
 /* 위성사진 ↔ 일반지도: 보던 자리와 확대 크기를 그대로 둔다 */
 function type(){
-  var d=depth(),c=map.getCenter(),l=Math.max(floor(),Math.ceil(d-.001)),K=kakao.maps.MapTypeId;
+  var d=depth(),c=map.getCenter(),l=Math.max(floor(),Math.ceil(d-.001));
   if(map.getLevel()<l)map.setLevel(l);
-  map.setMapTypeId(sky?(label?K.HYBRID:K.SKYVIEW):K.ROADMAP);
+  map.setMapTypeId(mt());
   if(map.getLevel()!==l)map.setLevel(l);
   S=Math.pow(2,l-d);map.setCenter(c);setD(d)}
 window.__jhLabel=function(on){label=on;if(map)type()};
 function start(){
-  var K=kakao.maps,q=location.search.match(/urlX=(-?\d+)&urlY=(-?\d+)(?:&urlLevel=(\d+))?/);
-  var c=q?new K.Coords(+q[1],+q[2]).toLatLng():new K.LatLng(37.5665,126.9780);
-  map=new K.Map(document.getElementById('m'),{center:c,level:q&&q[3]?+q[3]:3,mapTypeId:K.MapTypeId.HYBRID});
+  var K=N?null:kakao.maps,h=location.search,g=h.match(/[?&]ll=([-\d.]+),([-\d.]+),(-?[\d.]+)/),q=h.match(/urlX=(-?\d+)&urlY=(-?\d+)(?:&urlLevel=(\d+))?/),w=h.match(/[?&]c=([-\d.]+),([-\d.]+),([\d.]+)/);
+  var c=LL(37.5665,126.9780),d0=3;sky=!/[?&]t=r/.test(h);
+  if(g){c=LL(+g[1],+g[2]);d0=+g[3]}else if(N&&w){c=XY(+w[1],+w[2]);d0=20-w[3]}else if(!N&&q){c=XY(+q[1],+q[2]);if(q[3])d0=+q[3]}
+  d0=Math.max(-1,Math.min(14,d0));var l0=Math.max(floor(),Math.ceil(d0-.001));
+  map=N?naverMap(c,l0,sky?'HYBRID':'NORMAL'):new K.Map(M,{center:c,level:l0,mapTypeId:sky?K.MapTypeId.HYBRID:K.MapTypeId.ROADMAP});
+  S=Math.pow(2,l0-d0);
+  B[N?1:0].className='on';B[0].onclick=function(){swap(false)};B[1].onclick=function(){swap(true)};
   T[0].onclick=function(){if(!sky){sky=true;type()}};T[1].onclick=function(){if(sky){sky=false;type()}};
   Z[0].onclick=function(){zoomIn()};Z[2].onclick=function(){zoomOut()};
-  K.event.addListener(map,'zoom_changed',ui);
+  if(!N)K.event.addListener(map,'zoom_changed',ui);
   /* 휠은 직접 처리한다. 카카오 지도는 터치패드처럼 잘게 이어지는 휠을 거꾸로 읽는 일이 있다.
      한 칸에 1/4 단계(약 1.2배)씩, 미끄러지듯 이어서 움직인다. 손을 뗄 때 살짝 튀는 반대 방향은 무시한다 */
   var W=null,last=0,dir=0;
@@ -117,7 +141,7 @@ function start(){
   /* 손가락: 한 손가락은 이동, 두 손가락은 확대·축소. 카카오의 두 손가락 확대는 1단계에서 튕겨 돌아오므로 직접 처리한다 */
   var P={},pin=null,mv=[0,0],raf=0;
   function two(){var k=Object.keys(P);if(k.length<2)return null;var a=P[k[0]],b=P[k[1]];return{d:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y)),x:(a.x+b.x)/2,y:(a.y+b.y)/2}}
-  function shift(dx,dy){var c=map.getCenter().toCoords(),u=unit()/S;map.setCenter(new K.Coords(c.getX()-dx*u,c.getY()+dy*u).toLatLng())}
+  function shift(dx,dy){var c=map.getCenter().toCoords(),u=unit()/S;map.setCenter(XY(c.getX()-dx*u,c.getY()+dy*u))}
   function flush(){raf=0;if(cv0){cv0.remove();cv0=null}if(mv[0]||mv[1]){shift(mv[0],mv[1]);mv=[0,0]}}
   function pinch(){
     var t=two();if(!t)return;
@@ -133,22 +157,27 @@ function start(){
   function up(e){if(!P[e.pointerId])return;delete P[e.pointerId];if(raf){cancelAnimationFrame(raf);flush()}
     if(pin)endPinch();if(map)save()}
   G.addEventListener('pointerup',up);G.addEventListener('pointercancel',up);G.addEventListener('lostpointercapture',up);
-  K.event.addListener(map,'idle',save);save();
+  if(!N){K.event.addListener(map,'idle',save);save()}
   window.addEventListener('resize',function(){setD(depth())});setD(depth());
   if(pend){window.__jhMove.apply(null,pend);pend=null}
 }
 var s=document.createElement('script');
 s.src='https://dapi.kakao.com/v2/maps/sdk.js?appkey='+KEY+'&libraries=services&autoload=false';
-s.onload=function(){try{kakao.maps.load(start)}catch(x){s.onerror()}};
-s.onerror=function(){err(navigator.onLine?'<b>카카오 지도를 열지 못했습니다.</b><br>잠시 뒤 다시 열어 주세요. 계속 안 되면 카카오 개발자 사이트에 '+location.origin+' 주소가 등록되어 있는지 확인해야 합니다.':'<b>인터넷이 연결되어 있지 않습니다.</b><br>연결한 뒤 프로그램을 다시 켜 주세요.')};
+s.onload=function(){try{kakao.maps.load(N?function(){}:start)}catch(x){s.onerror()}};
+s.onerror=function(){if(!N)err(navigator.onLine?'<b>카카오 지도를 열지 못했습니다.</b><br>잠시 뒤 다시 열어 주세요. 계속 안 되면 카카오 개발자 사이트에 '+location.origin+' 주소가 등록되어 있는지 확인해야 합니다.':'<b>인터넷이 연결되어 있지 않습니다.</b><br>연결한 뒤 프로그램을 다시 켜 주세요.')};
 document.head.appendChild(s);
+if(N){
+  var back='<br><br><a href="'+location.pathname+(window.__jhPC?'?pc=1':'')+'">카카오 지도로 돌아가기</a>';
+  window.navermap_authFailure=function(){E.innerHTML='<b>네이버가 이 지도를 허락하지 않았습니다.</b><br>네이버 클라우드의 Maps → Application → jwahyang → 수정에서 Web 서비스 URL에 아래 주소가 있는지 확인해 주세요.<br><code>'+location.origin+'</code>'+back;E.style.display='block'};
+  var v=document.createElement('script');v.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+NID;v.onload=start;
+  v.onerror=function(){E.innerHTML='<b>네이버 지도를 열지 못했습니다.</b><br>인터넷 연결을 확인하고 다시 열어 주세요.'+back;E.style.display='block'};document.head.appendChild(v)}
 })();
 </script><script>
 (function(){
 if(window.__jh&&document.getElementById('jh-bar'))return;window.__jh=true;
 var NAMES=[["자","子"],["계","癸"],["축","丑"],["간","艮"],["인","寅"],["갑","甲"],["묘","卯"],["을","乙"],["진","辰"],["손","巽"],["사","巳"],["병","丙"],["오","午"],["정","丁"],["미","未"],["곤","坤"],["신","申"],["경","庚"],["유","酉"],["신","辛"],["술","戌"],["건","乾"],["해","亥"],["임","壬"]];
 var LOCAL=!!window.__jhLocal;
-var MAPKIND=LOCAL?'daum':/sdkmap\.html/.test(location.pathname)?'sdk':(/kakao\.com|daum\.net/i.test(location.hostname)?'daum':'naver');
+var MAPKIND=LOCAL?(window.__jhNaver?'naver':'daum'):/sdkmap\.html/.test(location.pathname)?'sdk':(/kakao\.com|daum\.net/i.test(location.hostname)?'daum':'naver');
 var origin=null,cur=null,dragging=false,measure=false,flipped=false,lastTrue=null,adj=0,conv=0;
 
 var st=document.createElement('style');
